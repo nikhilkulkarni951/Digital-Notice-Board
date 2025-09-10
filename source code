@@ -1,0 +1,121 @@
+// Tech Trends
+// Web Controlled Smart Notice Board
+
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <ESP8266WiFi.h>
+#include <ESPAsyncTCP.h>
+#include <ESPAsyncWebServer.h>
+
+// LCD setup
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// Web server setup
+AsyncWebServer server(80);
+
+// Wi-Fi credentials
+const char* ssid = "PO";        // Replace with your Wi-Fi SSID
+const char* password = "ganesh123"; // Replace with your Wi-Fi Password
+
+// HTML form input parameter
+const char* PARAM_INPUT_1 = "input1";
+
+// HTML for the web interface
+const char index_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE HTML>
+<html>
+<head>
+  <title>Smart Notice Board</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <h1>Smart Notice Board</h1>
+  <form action="/get">
+    <label>Enter the Text to Display:</label>
+    <input type="text" name="input1">
+    <input type="submit" value="Send">
+  </form>
+</head>
+<body>
+  <p>Control your notice board from this webpage!</p>
+</body>
+</html>)rawliteral";
+
+// Function to handle undefined routes
+void notFound(AsyncWebServerRequest *request) {
+  request->send(404, "text/plain", "Page Not Found");
+}
+
+void setup() {
+  // Start serial communication
+  Serial.begin(115200);
+
+  // Initialize LCD
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Initializing...");
+
+  // Connect to Wi-Fi
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid, password);
+
+  lcd.setCursor(0, 1);
+  lcd.print("Connecting Wi-Fi");
+  int attempts = 30; // Maximum attempts to connect to Wi-Fi
+
+  while (WiFi.status() != WL_CONNECTED && attempts > 0) {
+    delay(500);
+    Serial.print(".");
+    attempts--;
+  }
+
+  lcd.clear();
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWiFi Connected!");
+    Serial.print("IP Address: ");
+    Serial.println(WiFi.localIP());
+    lcd.setCursor(0, 0);
+    lcd.print("Connected!");
+    lcd.setCursor(0, 1);
+    lcd.print(WiFi.localIP().toString());
+  } else {
+    Serial.println("\nWiFi Connection Failed!");
+    lcd.setCursor(0, 0);
+    lcd.print("WiFi Failed!");
+    lcd.setCursor(0, 1);
+    lcd.print("Check Wi-Fi!");
+    return;
+  }
+
+  // Setup web server
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send_P(200, "text/html", index_html);
+  });
+
+  server.on("/get", HTTP_GET, [](AsyncWebServerRequest *request) {
+    String message;
+    if (request->hasParam(PARAM_INPUT_1)) {
+      message = request->getParam(PARAM_INPUT_1)->value();
+      lcd.clear();
+      lcd.setCursor(0, 0);
+      lcd.print(message);
+      Serial.println("Message received: " + message);
+    } else {
+      Serial.println("No message received");
+    }
+    request->send(200, "text/html", index_html);
+  });
+
+  server.onNotFound(notFound);
+
+  // Start server
+  server.begin();
+}
+
+void loop() {
+  // Scroll message effect (optional, can be customized)
+  for (int positionCounter = 0; positionCounter < 16; positionCounter++) {
+    lcd.scrollDisplayLeft();
+    delay(200);
+  }
+}
